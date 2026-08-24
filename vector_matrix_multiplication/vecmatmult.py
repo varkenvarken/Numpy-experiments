@@ -109,7 +109,7 @@ def benchmark_vector_matrix_multiplication_3d(
             dt = time.perf_counter() - start
             timings[name] = dt
             # a function that takes too long will be removed (but not right away because we shouldn´t modify a dict that is iterated over)
-            if dt >= 10:
+            if dt >= maxt:
                 remove.append(name)
             # as long as there is still a function that is faster thab the limit, we keep on timing
             if dt < fastest:
@@ -126,24 +126,28 @@ def benchmark_vector_matrix_multiplication_3d(
 
 
 def benchmark_vector_matrix_multiplication_4d(
-    maxt=1,
-    maxn=100_000_000,
+    maxt=2,
+    maxn=1000_000_000,
     seed: int = 42,
 ):
     """Time the naive, NumPy dot, NumPy matmul, and einsum implementations over a range of vector sizes."""
     matrix = np.random.default_rng(seed).standard_normal((4, 4))
     results = {}
 
-    # we start with a list of 100 vectors and will resize it by a factor 10 until tests take too long or we reach a hard limit
-    n = 100
+    # we start with a list of 16k vectors and will resize it by a factor 2 until tests take too long or we reach a hard limit
+    n = 2**14
     t = 0
     funcs = {"naive": vec4d_times_matrix_naive,
              "dot": list_vecs_times_matrix_numpy,
              "matmul": list_vecs_times_matrix_numpy_matmul,
              "einsum": list_vecs_times_matrix_einsum,
-             "einsum ip": list_vecs_times_matrix_einsum_in_place}
+             #"einsum ip": list_vecs_times_matrix_einsum_in_place,
+             }
+
+    roll = 0
 
     while t < maxt and n <= maxn:
+
         vectors = np.random.default_rng(seed + n).standard_normal((n, 4))
         timings = defaultdict(lambda: math.inf)
 
@@ -151,12 +155,19 @@ def benchmark_vector_matrix_multiplication_4d(
         fastest = maxt
         remove = []
         for name, func in funcs.items():
-            start = time.perf_counter()
-            _ = func(vectors, matrix)
-            dt = time.perf_counter() - start
+            dt = 0
+            N = 3
+            for _ in range(N):
+                print(f"\r{'/-\\|'[roll]}", end='')
+                roll = (roll + 1) %4
+
+                start = time.perf_counter()
+                _ = func(vectors, matrix)
+                dt += time.perf_counter() - start
+            dt /= N
             timings[name] = dt
             # a function that takes too long will be removed (but not right away because we shouldn´t modify a dict that is iterated over)
-            if dt >= 10:
+            if dt >= maxt:
                 remove.append(name)
             # as long as there is still a function that is faster thab the limit, we keep on timing
             if dt < fastest:
@@ -167,8 +178,9 @@ def benchmark_vector_matrix_multiplication_4d(
             del funcs[name]
 
         t = fastest
-        n *= 10
+        n *= 2
 
+    print('\r ', end='')
     return results
 
 def print_benchmark_results_3d(results):
@@ -188,8 +200,8 @@ def print_benchmark_results_3d(results):
 
     for n in results.keys():
         timings = results[n]
-        values = " ".join(f"{timings[name]:>14.8f}" for name in names)
-        print(f"{n:>12_d} {values}")
+        values = ",".join(f"{timings[name]:>14.8f}" for name in names)
+        print(f"{n:>12_d},{values}")
 
     print("=" * width)
 
